@@ -19,3 +19,4 @@ C:\Users\Praktikan\source\repos\Senpro_Responsi_2026_536660\Senpro_Responsi_2026
 C:\Users\Praktikan\source\repos\Senpro_Responsi_2026_536660\Senpro_Responsi_2026_536660\bin\Debug\net8.0-windows\Microsoft.Extensions.Logging.Abstractions.dll
 C:\Users\Praktikan\source\repos\Senpro_Responsi_2026_536660\Senpro_Responsi_2026_536660\bin\Debug\net8.0-windows\Npgsql.dll
 C:\Users\Praktikan\source\repos\Senpro_Responsi_2026_536660\Senpro_Responsi_2026_536660\obj\Debug\net8.0-windows\Senpro_R.BF7DFF96.Up2Date
+C:\Users\Praktikan\source\repos\Senpro_Responsi_2026_536660\Senpro_Responsi_2026_536660\obj\Debug\net8.0-windows\Senpro_Responsi_2026_536660.sourcelink.json

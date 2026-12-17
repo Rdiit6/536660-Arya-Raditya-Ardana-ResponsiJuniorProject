@@ -1,135 +1,153 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Npgsql;
 using Senpro_Responsi_2026_536660.Models;
 
 namespace Senpro_Responsi_2026_536660.Data
 {
-    internal class DeveloperRepository
+    public class DeveloperRepository
     {
-        public Developer CreateDeveloper(
-            int idDev,
-            int idProject,
-            string devName,
-            string contractStatus,
-            int featuresCompleted,
-            int bugCount)
+        private readonly string _connectionString;
+
+        public DeveloperRepository(string connectionString)
         {
-            Developer developer = contractStatus.ToLower() == "freelance"
+            _connectionString = connectionString;
+        }
+
+        private static Developer CreateDeveloperInstance(string contractStatus)
+        {
+            string normalized = (contractStatus ?? string.Empty).Trim().ToLowerInvariant();
+            return normalized == "freelance"
                 ? new FreelanceDeveloper()
                 : new FulltimeDeveloper();
-
-            developer.IdDev = idDev;
-            developer.IdProject = idProject;
-            developer.DevName = devName;
-            developer.FeaturesCompleted = featuresCompleted;
-            developer.BugCount = bugCount;
-            return developer;
         }
-        public List<ProjectItem> GetProjects()
+
+        public List<Developer> GetAll()
         {
-            var projects = new List<ProjectItem>();
-            using var conn = new NpgsqlConnection(DatabaseConfig.ConnectionString);
-            conn.Open();
+            var result = new List<Developer>();
 
-            const string query = "SELECT id_project, project_name, client, budget FROM project ORDER BY id_project;";
-            using var cmd = new NpgsqlCommand(query, conn);
-            using var reader = cmd.ExecuteReader();
-
-            while (reader.Read())
+            using (var conn = new NpgsqlConnection(_connectionString))
             {
-                projects.Add(new ProjectItem
+                conn.Open();
+                using (var cmd = new NpgsqlCommand("SELECT * FROM fn_get_developers();", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    IdProject = reader.GetInt32(0),
-                    ProjectName = reader.GetString(1),
-                    Client = reader.GetString(2),
-                    Budget = reader.GetInt64(3)
-                });
+                    while (reader.Read())
+                    {
+                        string status = reader["contract_status"]?.ToString() ?? "fulltime";
+                        Developer dev = CreateDeveloperInstance(status);
+
+                        dev.IdDev = Convert.ToInt32(reader["id_dev"]);
+                        dev.IdProject = Convert.ToInt32(reader["id_project"]);
+                        dev.ProjectName = reader["project_name"]?.ToString() ?? string.Empty;
+                        dev.DevName = reader["dev_name"]?.ToString() ?? string.Empty;
+                        dev.ContractStatus = status;
+                        dev.FeaturesCompleted = Convert.ToInt32(reader["features_completed"]);
+                        dev.BugCount = Convert.ToInt32(reader["bug_count"]);
+
+                        result.Add(dev);
+                    }
+                }
             }
 
-            return projects;
+            return result;
         }
 
-        public DataTable GetPerformanceTable()
+        public DataTable GetProjects()
         {
-            using var conn = new NpgsqlConnection(DatabaseConfig.ConnectionString);
-            conn.Open();
+            var dt = new DataTable();
 
-            const string query = @"
-                SELECT
-                    d.id_dev,
-                    d.id_project,
-                    d.dev_name AS ""Developer Name"",
-                    d.contract_status AS ""Contract Status"",
-                    p.project_name AS ""Project Name"",
-                    d.features_completed AS ""Completed Features"",
-                    d.bug_count AS ""Bugs""
-                FROM developer d
-                INNER JOIN project p ON d.id_project = p.id_project
-                ORDER BY d.id_dev ASC;";
+            using (var conn = new NpgsqlConnection(_connectionString))
+            {
+                conn.Open();
+                using (var cmd = new NpgsqlCommand("SELECT id_project, project_name, budget FROM project ORDER BY project_name;", conn))
+                using (var adapter = new NpgsqlDataAdapter(cmd))
+                {
+                    adapter.Fill(dt);
+                }
+            }
 
-            using var cmd = new NpgsqlCommand(query, conn);
-            using var adapter = new NpgsqlDataAdapter(cmd);
-            var table = new DataTable();
-            adapter.Fill(table);
-            return table;
+            return dt;
         }
 
-        public void Insert(Developer dev)
+        public int Insert(Developer dev)
         {
-            using var conn = new NpgsqlConnection(DatabaseConfig.ConnectionString);
-            conn.Open();
+            List<Developer> existing = GetAll();
+            decimal otherSalary = 0m;
+            foreach (var item in existing)
+            {
+                if (item.IdProject == dev.IdProject)
+                {
+                    otherSalary += item.TotalSalary;
+                }
+            }
 
-            const string query = @"
-                INSERT INTO developer (id_project, dev_name, contract_status, features_completed, bug_count)
-                VALUES (@id_project, @dev_name, @contract_status, @features_completed, @bug_count);";
+            using (var conn = new NpgsqlConnection(_connectionString))
+            {
+                conn.Open();
+                using (var cmd = new NpgsqlCommand(
+                    "SELECT fn_insert_developer(@p_id_project, @p_dev_name, @p_contract_status, @p_features_completed, @p_bug_count, @p_new_salary, @p_current_other_salary);",
+                    conn))
+                {
+                    cmd.Parameters.AddWithValue("@p_id_project", dev.IdProject);
+                    cmd.Parameters.AddWithValue("@p_dev_name", dev.DevName);
+                    cmd.Parameters.AddWithValue("@p_contract_status", dev.ContractStatus);
+                    cmd.Parameters.AddWithValue("@p_features_completed", dev.FeaturesCompleted);
+                    cmd.Parameters.AddWithValue("@p_bug_count", dev.BugCount);
+                    cmd.Parameters.AddWithValue("@p_new_salary", dev.TotalSalary);
+                    cmd.Parameters.AddWithValue("@p_current_other_salary", otherSalary);
 
-            using var cmd = new NpgsqlCommand(query, conn);
-            cmd.Parameters.AddWithValue("@id_project", dev.IdProject);
-            cmd.Parameters.AddWithValue("@dev_name", dev.DevName);
-            cmd.Parameters.AddWithValue("@contract_status", dev.ContractStatus);
-            cmd.Parameters.AddWithValue("@features_completed", dev.FeaturesCompleted);
-            cmd.Parameters.AddWithValue("@bug_count", dev.BugCount);
-            cmd.ExecuteNonQuery();
+                    object scalar = cmd.ExecuteScalar();
+                    return scalar == null || scalar == DBNull.Value ? 0 : Convert.ToInt32(scalar);
+                }
+            }
         }
 
         public void Update(Developer dev)
         {
-            using var conn = new NpgsqlConnection(DatabaseConfig.ConnectionString);
-            conn.Open();
+            List<Developer> existing = GetAll();
+            decimal otherSalary = 0m;
+            foreach (var item in existing)
+            {
+                if (item.IdProject == dev.IdProject && item.IdDev != dev.IdDev)
+                {
+                    otherSalary += item.TotalSalary;
+                }
+            }
 
-            const string query = @"
-                UPDATE developer
-                SET id_project = @id_project,
-                    dev_name = @dev_name,
-                    contract_status = @contract_status,
-                    features_completed = @features_completed,
-                    bug_count = @bug_count
-                WHERE id_dev = @id_dev;";
+            using (var conn = new NpgsqlConnection(_connectionString))
+            {
+                conn.Open();
+                using (var cmd = new NpgsqlCommand(
+                    "SELECT fn_update_developer(@p_id_dev, @p_id_project, @p_dev_name, @p_contract_status, @p_features_completed, @p_bug_count, @p_new_salary, @p_current_other_salary);",
+                    conn))
+                {
+                    cmd.Parameters.AddWithValue("@p_id_dev", dev.IdDev);
+                    cmd.Parameters.AddWithValue("@p_id_project", dev.IdProject);
+                    cmd.Parameters.AddWithValue("@p_dev_name", dev.DevName);
+                    cmd.Parameters.AddWithValue("@p_contract_status", dev.ContractStatus);
+                    cmd.Parameters.AddWithValue("@p_features_completed", dev.FeaturesCompleted);
+                    cmd.Parameters.AddWithValue("@p_bug_count", dev.BugCount);
+                    cmd.Parameters.AddWithValue("@p_new_salary", dev.TotalSalary);
+                    cmd.Parameters.AddWithValue("@p_current_other_salary", otherSalary);
 
-            using var cmd = new NpgsqlCommand(query, conn);
-            cmd.Parameters.AddWithValue("@id_dev", dev.IdDev);
-            cmd.Parameters.AddWithValue("@id_project", dev.IdProject);
-            cmd.Parameters.AddWithValue("@dev_name", dev.DevName);
-            cmd.Parameters.AddWithValue("@contract_status", dev.ContractStatus);
-            cmd.Parameters.AddWithValue("@features_completed", dev.FeaturesCompleted);
-            cmd.Parameters.AddWithValue("@bug_count", dev.BugCount);
-            cmd.ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
+                }
+            }
         }
 
         public void Delete(int idDev)
         {
-            using var conn = new NpgsqlConnection(DatabaseConfig.ConnectionString);
-            conn.Open();
-
-            const string query = "DELETE FROM developer WHERE id_dev = @id_dev;";
-            using var cmd = new NpgsqlCommand(query, conn);
-            cmd.Parameters.AddWithValue("@id_dev", idDev);
-            cmd.ExecuteNonQuery();
+            using (var conn = new NpgsqlConnection(_connectionString))
+            {
+                conn.Open();
+                using (var cmd = new NpgsqlCommand("SELECT fn_delete_developer(@p_id_dev);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@p_id_dev", idDev);
+                    cmd.ExecuteNonQuery();
+                }
+            }
         }
     }
 }

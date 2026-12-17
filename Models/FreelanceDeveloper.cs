@@ -1,8 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Senpro_Responsi_2026_536660.Models
 {
@@ -13,12 +9,29 @@ namespace Senpro_Responsi_2026_536660.Models
             ContractStatus = "freelance";
         }
 
-        public override decimal CalculateEstimatedPay()
+        public override double CalculateScore()
         {
-            decimal perFeatureRate = 750000m;
-            decimal bugDeduction = BugCount * 150000m;
-            decimal total = (FeaturesCompleted * perFeatureRate) - bugDeduction;
-            return total < 0 ? 0 : total;
+            if (FeaturesCompleted <= 0)
+                return 0;
+
+            double rawScore = 100.0 * (1.0 - ((2.0 * BugCount) / (3.0 * FeaturesCompleted)));
+            return rawScore < 0 ? 0 : rawScore;
+        }
+
+        public override decimal CalculateTotalSalary()
+        {
+            double score = CalculateScore();
+            decimal ratePerFeature;
+
+            if (score >= 80)
+                ratePerFeature = 500_000m;
+            else if (score >= 50)
+                ratePerFeature = 400_000m;
+            else
+                ratePerFeature = 250_000m;
+
+            decimal salary = ratePerFeature * FeaturesCompleted;
+            return salary < 0 ? 0m : salary;
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using Senpro_Responsi_2026_536660.Data;
 using Senpro_Responsi_2026_536660.Models;
@@ -7,7 +8,8 @@ namespace Senpro_Responsi_2026_536660
 {
     public partial class MainForm : Form
     {
-        private readonly DeveloperRepository _repository = new DeveloperRepository();
+        private const string ConnectionString = "Host=localhost;Port=5432;Database=responsi_junpro_2026_536660;Username=postgres;Password=usti;";
+        private readonly DeveloperRepository _repository = new DeveloperRepository(ConnectionString);
         private int _selectedIdDev = 0;
 
         public MainForm()
@@ -27,60 +29,24 @@ namespace Senpro_Responsi_2026_536660
             cmbContractStatus.SelectedIndex = 0;
 
             BindProjects();
-            RefreshGrid();
+            LoadPerformanceGrid();
         }
 
         private void BindProjects()
         {
             var projects = _repository.GetProjects();
             cmbProject.DataSource = projects;
-            cmbProject.DisplayMember = nameof(ProjectItem.ProjectName);
-            cmbProject.ValueMember = nameof(ProjectItem.IdProject);
-        }
-
-        private void RefreshGrid()
-        {
-            dgvPerformance.DataSource = _repository.GetPerformanceTable();
-            if (dgvPerformance.Columns["id_dev"] != null)
-                dgvPerformance.Columns["id_dev"].Visible = false;
-            if (dgvPerformance.Columns["id_project"] != null)
-                dgvPerformance.Columns["id_project"].Visible = false;
-        }
-
-        private bool IsInputValid()
-        {
-            if (string.IsNullOrWhiteSpace(txtDevName.Text))
-            {
-                MessageBox.Show("Nama developer wajib diisi.", "Validasi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-
-            if (cmbProject.SelectedValue == null || cmbContractStatus.SelectedItem == null)
-            {
-                MessageBox.Show("Project dan contract status wajib dipilih.", "Validasi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-
-            return true;
+            cmbProject.DisplayMember = "project_name";
+            cmbProject.ValueMember = "id_project";
         }
 
         private void BtnInsert_Click(object sender, EventArgs e)
         {
-            if (!IsInputValid()) return;
-
             try
             {
-                var dev = _repository.CreateDeveloper(
-                    0,
-                    Convert.ToInt32(cmbProject.SelectedValue),
-                    txtDevName.Text,
-                    cmbContractStatus.SelectedItem.ToString()!,
-                    (int)numFeaturesDone.Value,
-                    (int)numBugCount.Value
-                );
-
+                Developer dev = BuildDeveloperFromInputs();
                 _repository.Insert(dev);
-                RefreshGrid();
+                LoadPerformanceGrid();
                 ResetForm();
                 MessageBox.Show("Data developer berhasil ditambahkan.", "Informasi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -98,21 +64,11 @@ namespace Senpro_Responsi_2026_536660
                 return;
             }
 
-            if (!IsInputValid()) return;
-
             try
             {
-                var dev = _repository.CreateDeveloper(
-                    _selectedIdDev,
-                    Convert.ToInt32(cmbProject.SelectedValue),
-                    txtDevName.Text,
-                    cmbContractStatus.SelectedItem.ToString()!,
-                    (int)numFeaturesDone.Value,
-                    (int)numBugCount.Value
-                );
-
+                Developer dev = BuildDeveloperFromInputs(_selectedIdDev);
                 _repository.Update(dev);
-                RefreshGrid();
+                LoadPerformanceGrid();
                 ResetForm();
                 MessageBox.Show("Data developer berhasil diperbarui.", "Informasi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -133,7 +89,7 @@ namespace Senpro_Responsi_2026_536660
             try
             {
                 _repository.Delete(_selectedIdDev);
-                RefreshGrid();
+                LoadPerformanceGrid();
                 ResetForm();
                 MessageBox.Show("Data developer berhasil dihapus.", "Informasi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -148,11 +104,10 @@ namespace Senpro_Responsi_2026_536660
             if (e.RowIndex < 0) return;
             var row = dgvPerformance.Rows[e.RowIndex];
 
-            _selectedIdDev = Convert.ToInt32(row.Cells["id_dev"].Value);
-            cmbProject.SelectedValue = Convert.ToInt32(row.Cells["id_project"].Value);
-            txtDevName.Text = row.Cells["Developer Name"].Value?.ToString() ?? string.Empty;
-            cmbContractStatus.SelectedItem = row.Cells["Contract Status"].Value?.ToString() ?? "fulltime";
-            numFeaturesDone.Value = Convert.ToDecimal(row.Cells["Completed Features"].Value);
+            _selectedIdDev = Convert.ToInt32(row.Cells["Id"].Value);
+            txtDevName.Text = row.Cells["Name"].Value?.ToString() ?? string.Empty;
+            cmbContractStatus.SelectedItem = row.Cells["Status"].Value?.ToString() ?? "fulltime";
+            numFeaturesDone.Value = Convert.ToDecimal(row.Cells["Features"].Value);
             numBugCount.Value = Convert.ToDecimal(row.Cells["Bugs"].Value);
         }
 
@@ -164,6 +119,66 @@ namespace Senpro_Responsi_2026_536660
             numBugCount.Value = 0;
             if (cmbProject.Items.Count > 0) cmbProject.SelectedIndex = 0;
             if (cmbContractStatus.Items.Count > 0) cmbContractStatus.SelectedIndex = 0;
+        }
+
+        private Developer BuildDeveloperFromInputs(int? existingId = null)
+        {
+            if (string.IsNullOrWhiteSpace(txtDevName.Text))
+                throw new ArgumentException("Please enter a developer name.");
+
+            if (cmbProject.SelectedValue == null || !int.TryParse(cmbProject.SelectedValue.ToString(), out int idProject))
+                throw new ArgumentException("Please select a project.");
+
+            string status = (cmbContractStatus.SelectedItem?.ToString() ?? "fulltime").Trim().ToLowerInvariant();
+            int features = (int)numFeaturesDone.Value;
+            int bugs = (int)numBugCount.Value;
+
+            Developer dev = status == "freelance"
+                ? new FreelanceDeveloper()
+                : new FulltimeDeveloper();
+
+            if (existingId.HasValue)
+                dev.IdDev = existingId.Value;
+
+            dev.IdProject = idProject;
+            dev.DevName = txtDevName.Text.Trim();
+            dev.ContractStatus = status;
+            dev.FeaturesCompleted = features;
+            dev.BugCount = bugs;
+
+            return dev;
+        }
+
+        private void LoadPerformanceGrid()
+        {
+            try
+            {
+                List<Developer> devs = _repository.GetAll();
+
+                var rows = new List<object>();
+                foreach (var d in devs)
+                {
+                    rows.Add(new
+                    {
+                        Id = d.IdDev,
+                        Name = d.DevName,
+                        Project = d.ProjectName,
+                        Status = d.ContractStatus,
+                        Features = d.FeaturesCompleted,
+                        Bugs = d.BugCount,
+                        Score = d.Score,
+                        TotalSalary = d.TotalSalary.ToString("N2")
+                    });
+                }
+
+                dgvPerformance.DataSource = rows;
+                if (dgvPerformance.Columns["Id"] != null)
+                    dgvPerformance.Columns["Id"].Visible = false;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to load data: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
     }
 }

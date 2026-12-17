@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Senpro_Responsi_2026_536660")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9fffd8df3c86145e00abfc17b3955bfda43d7656")]
 [assembly: System.Reflection.AssemblyProductAttribute("Senpro_Responsi_2026_536660")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Senpro_Responsi_2026_536660")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
