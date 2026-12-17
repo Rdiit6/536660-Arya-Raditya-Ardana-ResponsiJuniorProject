@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "iIEfb40GpsY=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\Praktikan\\source\\repos\\Senpro_Responsi_2026_536660\\Senpro_Responsi_2026_536660\\Senpro_Responsi_2026_536660.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Praktikan\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\8.0.0\\microsoft.extensions.dependencyinjection.abstractions.8.0.0.nupkg.sha512",
+    "C:\\Users\\Praktikan\\.nuget\\packages\\microsoft.extensions.logging.abstractions\\8.0.0\\microsoft.extensions.logging.abstractions.8.0.0.nupkg.sha512",
+    "C:\\Users\\Praktikan\\.nuget\\packages\\npgsql\\8.0.9\\npgsql.8.0.9.nupkg.sha512"
+  ],
+  "logs": []
+}
